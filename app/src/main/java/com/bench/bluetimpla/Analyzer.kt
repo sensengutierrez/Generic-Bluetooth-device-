@@ -22,6 +22,7 @@ data class Levels(
     val bassPct: Int = 0,
     val midPct: Int = 0,
     val treblePct: Int = 0,
+    val time: Long = 0L,
 ) {
     companion object { const val BANDS = 32 }
 }
@@ -36,6 +37,11 @@ object Analyzer {
     private var lastWave = FloatArray(0)
     private var rms = -90f
     private var peak = -90f
+    // Smoothed so the bass/mids/treble meters don't jump around every frame
+    private var bassS = 0.0
+    private var midS = 0.0
+    private var trebS = 0.0
+    private var peakHold = -90f
 
     fun start(session: Int) {
         stop()
@@ -103,6 +109,12 @@ object Analyzer {
             }
         }
         val total = (bassE + midE + trebE).coerceAtLeast(1e-9)
+        val a = 0.15
+        bassS += a * (bassE / total * 100 - bassS)
+        midS += a * (midE / total * 100 - midS)
+        trebS += a * (trebE / total * 100 - trebS)
+        // Peak hold: jumps up instantly, falls back slowly
+        peakHold = if (peak > peakHold) peak else peakHold - 0.5f
 
         // Log-spaced bands 40 Hz .. 16 kHz
         val lo = 40.0; val hi = minOf(16000.0, sr / 2)
@@ -122,12 +134,14 @@ object Analyzer {
             spectrum = smooth.copyOf(),
             wave = lastWave,
             rmsDb = rms,
-            peakDb = peak,
+            peakDb = peakHold,
             dominantHz = if (mags[domK] > 2f) (domK * binHz).toInt() else 0,
-            bassPct = (bassE / total * 100).toInt(),
-            midPct = (midE / total * 100).toInt(),
-            treblePct = (trebE / total * 100).toInt(),
+            bassPct = bassS.toInt(),
+            midPct = midS.toInt(),
+            treblePct = trebS.toInt(),
+            time = System.currentTimeMillis(),
         )
+        if (vis != null) running.value = true
     }
 }
 

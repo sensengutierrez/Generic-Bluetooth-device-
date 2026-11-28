@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -119,16 +120,26 @@ fun AnalyzerScreen(bt: BtManager, modifier: Modifier, onNeedMic: () -> Unit) {
             Wave(lv.wave, Modifier.fillMaxWidth().height(70.dp))
         }
 
+        // Data counts as live if a frame arrived in the last second
+        val live = running || System.currentTimeMillis() - lv.time < 1000
+        val clipping = live && lv.peakDb > -1f
         Panel {
             SectionTitle("Readings")
-            InfoRow("Level (RMS)", if (running) String.format(Locale.US, "%.1f dBFS", lv.rmsDb) else "—")
-            InfoRow("Peak", if (running) String.format(Locale.US, "%.1f dBFS", lv.peakDb) else "—", if (lv.peakDb > -1f) Bad else androidx.compose.ui.graphics.Color.Unspecified)
-            if (running && lv.peakDb > -1f) Text("Clipping! Babaan ang loudness/bass para hindi mag-distort.", color = Bad, fontSize = 12.sp)
-            InfoRow("Dominant freq", if (running && lv.dominantHz > 0) "${lv.dominantHz} Hz" else "—")
+            InfoRow("Level (RMS)", if (live) String.format(Locale.US, "%.1f dBFS", lv.rmsDb) else "—")
+            InfoRow("Peak", if (live) String.format(Locale.US, "%.1f dBFS", lv.peakDb) else "—", if (clipping) Bad else androidx.compose.ui.graphics.Color.Unspecified)
+            InfoRow("Dominant freq", if (live && lv.dominantHz > 0) "${lv.dominantHz} Hz" else "—")
             Meter("Bass", lv.bassPct, Accent2)
             Meter("Mids", lv.midPct, Accent)
             Meter("Treble", lv.treblePct, Good)
-            if (running) Text(balanceAdvice(lv.bassPct, lv.midPct, lv.treblePct), color = Muted, fontSize = 12.sp)
+            // Fixed-height lines so the boxes below never jump while reading
+            Text(
+                if (clipping) "Clipping! Babaan ang loudness/bass para hindi mag-distort." else "",
+                color = Bad, fontSize = 12.sp, minLines = 1, maxLines = 1,
+            )
+            Text(
+                if (live) balanceAdvice(lv.bassPct, lv.midPct, lv.treblePct) else "Pindutin ang Start sa taas para mag-analyse.",
+                color = Muted, fontSize = 12.sp, minLines = 2, maxLines = 2,
+            )
         }
 
         TonePanel(toneOn)
@@ -147,8 +158,11 @@ private fun balanceAdvice(b: Int, m: Int, t: Int): String = when {
 private fun Meter(label: String, pct: Int, color: androidx.compose.ui.graphics.Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 12.sp, color = Muted, modifier = Modifier.padding(end = 8.dp).fillMaxWidth(0.18f))
-        LinearProgressIndicator(progress = { pct / 100f }, color = color, modifier = Modifier.weight(1f).height(8.dp), strokeCap = StrokeCap.Round)
-        Text("$pct%", fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+        LinearProgressIndicator(
+            progress = { pct / 100f }, color = color, modifier = Modifier.weight(1f).height(8.dp), strokeCap = StrokeCap.Round,
+            gapSize = 0.dp, drawStopIndicator = {},
+        )
+        Text("$pct%", fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.padding(start = 8.dp).width(36.dp))
     }
 }
 
@@ -165,7 +179,7 @@ private fun TonePanel(on: Boolean) {
             else Button(onClick = { ToneGen.freq = hz.toDouble(); ToneGen.pan = pan; ToneGen.sweep = sweep; ToneGen.start() }) { Text("Play") }
         }
         Text("Volume ingat: magsimula sa mahina.", color = Warn, fontSize = 11.sp)
-        Text(if (sweep) "Sweep 20 Hz → 20 kHz" else "Frequency: $hz Hz", fontSize = 13.sp)
+        Text(if (sweep) "Sweep 20 Hz → 20 kHz" else "Frequency: $hz Hz", fontSize = 13.sp, maxLines = 1)
         Slider(
             value = freq, valueRange = ln(20f)..ln(20000f), enabled = !sweep,
             onValueChange = { freq = it; ToneGen.freq = exp(it).toDouble() },

@@ -164,7 +164,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleBluetooth(on: Boolean) {
-        if (bt.setEnabled(on)) return
+        if (bt.setEnabled(on)) {
+            // Some phones (e.g. MIUI/HyperOS) accept the call but ignore it.
+            // If Bluetooth hasn't started changing after 1.5 s, open Settings.
+            window.decorView.postDelayed({
+                val st = bt.adapter?.state
+                val changing = if (on) st == BluetoothAdapter.STATE_ON || st == BluetoothAdapter.STATE_TURNING_ON
+                else st == BluetoothAdapter.STATE_OFF || st == BluetoothAdapter.STATE_TURNING_OFF
+                if (!changing) {
+                    Toast.makeText(this, "Hindi pinayagan ng phone. I-${if (on) "on" else "off"} dito sa Settings.", Toast.LENGTH_LONG).show()
+                    openBtSettings()
+                }
+            }, 1500)
+            return
+        }
         if (on) {
             runCatching { enableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
                 .onFailure { openBtSettings() }
@@ -174,7 +187,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Opens the phone's Bluetooth settings, falling back to the main Settings screen. */
     fun openBtSettings() {
-        runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        val tries = listOf(
+            Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+            Intent("android.settings.panel.action.BLUETOOTH"),
+            Intent(Settings.ACTION_WIRELESS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (i in tries) {
+            val ok = runCatching { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+            if (ok) return
+        }
+        Toast.makeText(this, "Hindi mabuksan ang Settings. Buksan mo nang manual ang Bluetooth settings.", Toast.LENGTH_LONG).show()
     }
 }
