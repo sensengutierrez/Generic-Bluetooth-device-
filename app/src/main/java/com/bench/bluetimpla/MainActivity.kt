@@ -22,6 +22,17 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.bench.bluetimpla.ui.AppTopBar
+import com.bench.bluetimpla.ui.ExitDialog
+import com.bench.bluetimpla.ui.ThemeMode
+import com.bench.bluetimpla.ui.UpdateDialog
+import com.bench.bluetimpla.ui.isDark
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,14 +72,38 @@ class MainActivity : ComponentActivity() {
         )
         askPermissions()
 
+        lifecycleScope.launch { Updater.check(silent = true) }
+
         setContent {
-            AppTheme {
+            var themeMode by remember { mutableStateOf(loadTheme()) }
+            val dark = isDark(themeMode)
+            LaunchedEffect(dark) {
+                val t = android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
+                )
+            }
+            AppTheme(themeMode) {
                 var tab by rememberSaveable { mutableIntStateOf(0) }
+                var askExit by remember { mutableStateOf(false) }
                 val msg by bt.message.collectAsState()
                 LaunchedEffect(msg) {
                     msg?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show(); bt.message.value = null }
                 }
+                UpdateDialog(
+                    onUpdate = { r -> lifecycleScope.launch { Updater.downloadAndInstall(this@MainActivity, r) } },
+                )
+                if (askExit) ExitDialog(onDismiss = { askExit = false }, onExit = ::exitApp)
                 Scaffold(
+                    topBar = {
+                        AppTopBar(
+                            themeMode = themeMode,
+                            onTheme = { themeMode = it; saveTheme(it) },
+                            onCheckUpdate = { lifecycleScope.launch { Updater.check(silent = false) } },
+                            onExit = { askExit = true },
+                        )
+                    },
                     bottomBar = {
                         NavigationBar {
                             NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Home, null) }, label = { Text("Devices") })
@@ -100,6 +135,22 @@ class MainActivity : ComponentActivity() {
         Analyzer.stop()
         ToneGen.stop()
         super.onDestroy()
+    }
+
+    private fun loadTheme(): ThemeMode =
+        runCatching { ThemeMode.valueOf(getSharedPreferences("app", MODE_PRIVATE).getString("theme", "DARK")!!) }
+            .getOrDefault(ThemeMode.DARK)
+
+    private fun saveTheme(m: ThemeMode) = getSharedPreferences("app", MODE_PRIVATE).edit().putString("theme", m.name).apply()
+
+    /** Stops everything (scan, analyser, test tone, sound effects) and closes the app. */
+    private fun exitApp() {
+        bt.stopScan()
+        Analyzer.stop()
+        ToneGen.stop()
+        SoundEngine.shutdown()
+        finishAndRemoveTask()
+        android.os.Handler(mainLooper).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
     }
 
     fun askPermissions() {

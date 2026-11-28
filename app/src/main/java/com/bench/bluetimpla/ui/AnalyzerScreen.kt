@@ -60,6 +60,8 @@ fun AnalyzerScreen(bt: BtManager, modifier: Modifier, onNeedMic: () -> Unit) {
     val mix by SoundEngine.state.collectAsState()
     val toneOn by ToneGen.playing.collectAsState()
     val connected = devices.values.filter { it.audioConnected || it.connected }
+    // Refresh the current output whenever the device list changes
+    val output = remember(devices) { com.bench.bluetimpla.DeviceKinds.currentOutput(ctx) }
 
     DisposableEffect(Unit) { onDispose { Analyzer.stop() } }
 
@@ -76,18 +78,27 @@ fun AnalyzerScreen(bt: BtManager, modifier: Modifier, onNeedMic: () -> Unit) {
         Text("Tingnan ang tunog na lumalabas at ang status ng device", color = Muted, fontSize = 13.sp)
 
         Panel {
+            SectionTitle("Saan lumalabas ang tunog ngayon")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(output.first, fontSize = 26.sp)
+                Text(output.second, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
+            }
             SectionTitle("Naka-connect na device")
-            if (connected.isEmpty()) Text("Walang naka-connect. Tunog ng phone speaker ang ina-analyse.", color = Muted, fontSize = 13.sp)
+            if (connected.isEmpty()) Text("Walang naka-connect na Bluetooth.", color = Muted, fontSize = 13.sp)
             connected.forEach { d ->
+                val k = d.kind
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SignalBars(d.rssi)
+                    Text(k.icon, fontSize = 26.sp)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(d.displayName, fontWeight = FontWeight.SemiBold)
                         Text(
-                            listOfNotNull(d.kindLabel, d.battery?.let { "Battery $it%" }, d.rssi?.let { "$it dBm" }).joinToString(" · "),
+                            listOfNotNull(k.label, d.battery?.let { "Battery $it%" }, d.rssi?.let { "$it dBm" }).joinToString(" · "),
                             color = Muted, fontSize = 12.sp,
                         )
+                        Text("Nalaman sa: ${k.reason}", color = Muted, fontSize = 11.sp)
+                        if (k.features.isNotEmpty()) Text(k.features.joinToString(" · "), fontSize = 11.sp)
                     }
+                    SignalBars(d.rssi)
                 }
             }
         }

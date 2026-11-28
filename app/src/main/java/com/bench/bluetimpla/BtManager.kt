@@ -43,7 +43,10 @@ data class BtDevice(
     val lastSeen: Long = System.currentTimeMillis(),
     val gattServices: List<String>? = null,
     val gattStatus: String? = null,
+    val appearance: Int? = null,
 ) {
+    val kind: DeviceKind get() = DeviceKinds.classify(this)
+
     val displayName get() = name?.takeIf { it.isNotBlank() } ?: "Unknown device"
 
     val typeLabel
@@ -54,28 +57,7 @@ data class BtDevice(
             else -> "Unknown"
         }
 
-    val kindLabel
-        get() = when (majorClass) {
-            BluetoothClass.Device.Major.AUDIO_VIDEO -> when (deviceClass) {
-                BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES -> "Headphones"
-                BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET -> "Headset"
-                BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE -> "Hands-free"
-                BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER -> "Speaker"
-                BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO -> "Car audio"
-                BluetoothClass.Device.AUDIO_VIDEO_HIFI_AUDIO -> "Hi-Fi audio"
-                BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO -> "Portable audio"
-                else -> "Audio / Video"
-            }
-            BluetoothClass.Device.Major.PHONE -> "Phone"
-            BluetoothClass.Device.Major.COMPUTER -> "Computer"
-            BluetoothClass.Device.Major.PERIPHERAL -> "Keyboard / Mouse / Controller"
-            BluetoothClass.Device.Major.WEARABLE -> "Wearable"
-            BluetoothClass.Device.Major.HEALTH -> "Health device"
-            BluetoothClass.Device.Major.IMAGING -> "Printer / Camera"
-            BluetoothClass.Device.Major.TOY -> "Toy"
-            BluetoothClass.Device.Major.NETWORKING -> "Network"
-            else -> if (uuids.any { it in AUDIO_PROFILES }) "Audio" else "Other"
-        }
+    val kindLabel get() = kind.label
 
     val isAudio get() = majorClass == BluetoothClass.Device.Major.AUDIO_VIDEO || uuids.any { it in AUDIO_PROFILES }
 
@@ -152,9 +134,11 @@ class BtManager(private val ctx: Context) {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val tx = if (Build.VERSION.SDK_INT >= 26) result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT } else null
             val advUuids = result.scanRecord?.serviceUuids?.map { uuidName(it.uuid) }
+            val appearance = result.scanRecord?.bytes?.let { parseAppearance(it) }
             upsert(result.device) { d ->
                 d.copy(
                     rssi = result.rssi,
+                    appearance = appearance ?: d.appearance,
                     txPower = tx ?: d.txPower,
                     name = d.name ?: result.scanRecord?.deviceName,
                     uuids = (d.uuids + (advUuids ?: emptyList())).distinct(),
@@ -404,6 +388,20 @@ class BtManager(private val ctx: Context) {
     private fun deviceExtra(i: Intent): BluetoothDevice? =
         if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
         else i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+
+    /** Reads AD type 0x19 (Appearance) from raw advertising bytes. */
+    private fun parseAppearance(b: ByteArray): Int? {
+        var i = 0
+        while (i < b.size) {
+            val len = b[i].toInt() and 0xff
+            if (len == 0 || i + len >= b.size) break
+            if ((b[i + 1].toInt() and 0xff) == 0x19 && len >= 3) {
+                return (b[i + 2].toInt() and 0xff) or ((b[i + 3].toInt() and 0xff) shl 8)
+            }
+            i += len + 1
+        }
+        return null
+    }
 
     companion object {
         private val SCAN_TOKEN = Any()
