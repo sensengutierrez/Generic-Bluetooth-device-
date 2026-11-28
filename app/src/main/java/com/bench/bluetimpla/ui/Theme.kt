@@ -15,6 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +32,9 @@ val Warn = Color(0xFFFBBF24)
 val Bad = Color(0xFFF87171)
 val Muted = Color(0xFF94A3B8)
 
-private val scheme = darkColorScheme(
+enum class ThemeMode(val label: String) { SYSTEM("Auto (sunod sa phone)"), LIGHT("Light"), DARK("Dark") }
+
+private val darkScheme = darkColorScheme(
     primary = Accent,
     onPrimary = Color(0xFF0B1020),
     secondary = Accent2,
@@ -42,8 +46,28 @@ private val scheme = darkColorScheme(
     onSurfaceVariant = Muted,
 )
 
+private val lightScheme = lightColorScheme(
+    primary = Color(0xFF0369A1),
+    onPrimary = Color.White,
+    secondary = Color(0xFF7C3AED),
+    background = Color(0xFFF1F5F9),
+    surface = Color(0xFFF1F5F9),
+    surfaceVariant = Color.White,
+    surfaceContainer = Color(0xFFE2E8F0),
+    onSurface = Color(0xFF0F172A),
+    onSurfaceVariant = Color(0xFF475569),
+)
+
 @Composable
-fun AppTheme(content: @Composable () -> Unit) {
+fun isDark(mode: ThemeMode) = when (mode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+@Composable
+fun AppTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+    val scheme = if (isDark(mode)) darkScheme else lightScheme
     MaterialTheme(colorScheme = scheme) {
         Surface(color = scheme.background, content = content)
     }
@@ -54,7 +78,7 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }

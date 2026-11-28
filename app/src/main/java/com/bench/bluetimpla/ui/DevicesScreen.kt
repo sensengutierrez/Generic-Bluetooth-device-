@@ -67,7 +67,7 @@ fun DevicesScreen(bt: BtManager, modifier: Modifier, onToggle: (Boolean) -> Unit
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("BlueTimpla", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Devices", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text("Connect, timpla, at i-analyse ang kahit anong Bluetooth", color = Muted, fontSize = 13.sp)
         }
         item {
@@ -131,20 +131,27 @@ private fun DeviceCard(d: BtDevice, bt: BtManager, onSettings: () -> Unit) {
         bonded -> "Paired" to Accent
         else -> "Nearby" to Muted
     }
+    val kind = d.kind
     Panel(Modifier.animateContentSize().clickable { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SignalBars(d.rssi)
+            Text(kind.icon, fontSize = 28.sp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.displayName, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text("${d.kindLabel} · ${d.typeLabel}", color = Muted, fontSize = 12.sp)
+                Text("${kind.label} · ${d.typeLabel}", color = Muted, fontSize = 12.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(status.first, color = status.second, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                d.battery?.let { Text("🔋 $it%", fontSize = 12.sp) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    d.battery?.let { Text("🔋 $it%  ", fontSize = 12.sp) }
+                    SignalBars(d.rssi)
+                }
             }
         }
         if (open) {
+            InfoRow("Uri ng device", "${kind.icon} ${kind.label}")
+            InfoRow("Paano nalaman", kind.reason)
+            if (kind.features.isNotEmpty()) InfoRow("Kaya niya", kind.features.joinToString())
             InfoRow("Address", d.address)
             InfoRow("Signal", d.rssi?.let { "$it dBm · ${d.signalLabel}" } ?: "No reading (mag-Scan para makuha)")
             d.distanceMeters?.let { InfoRow("Layo (approx)", String.format(Locale.US, "~%.1f m", it)) }

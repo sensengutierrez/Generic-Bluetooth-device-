@@ -12,14 +12,27 @@ android {
         applicationId = "com.bench.bluetimpla"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
+    }
+
+    // One fixed key so every release can update the previous one in place.
+    // The key is NOT in git: pass SIGNING_KEYSTORE (path) and SIGNING_PASSWORD.
+    val keystorePath = System.getenv("SIGNING_KEYSTORE")
+    val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
+    signingConfigs {
+        if (hasReleaseKey) create("release") {
+            storeFile = file(keystorePath!!)
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "bluetimpla"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
     compileOptions {
@@ -27,7 +40,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    testOptions { unitTests.isReturnDefaultValues = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {
@@ -40,4 +57,5 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+    testImplementation("junit:junit:4.13.2")
 }

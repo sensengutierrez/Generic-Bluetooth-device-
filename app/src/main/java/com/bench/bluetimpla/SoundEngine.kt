@@ -172,6 +172,12 @@ object SoundEngine {
         if (state.value.sessionId == id) attach(0, "Global (lahat ng tunog)")
     }
 
+    /** Turns all effects off so the phone's sound goes back to normal. */
+    fun shutdown() {
+        setEnabled(false)
+        release()
+    }
+
     private fun release() {
         listOfNotNull(eq, bass, virt, loud).forEach { runCatching { it.release() } }
         eq = null; bass = null; virt = null; loud = null
